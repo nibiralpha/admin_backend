@@ -14,57 +14,70 @@ const generateRefreshToken = (userId) => {
     expiresIn: "7d",
   });
 };
-
 const loginUser = async (req, res) => {
   try {
     const { userName, password } = req.body;
 
     // 1. Basic validation
     if (!userName || !password) {
-      return res
-        .status(400)
-        .json({ message: "Please provide both userName and password" });
+      return res.status(400).json({
+        status: false,
+        message: "Please provide both userName and password",
+      });
     }
 
-    // 2. Locate user and explicitly request the select: false password field
+    // 2. Find user
     const user = await User.findOne({ userName }).select("+password");
+
     if (!user) {
-      return res.status(401).json({ message: "Invalid credentials" }); // Vague on purpose for security
+      return res.status(401).json({
+        status: false,
+        message: "Invalid credentials",
+      });
     }
 
-    // 3. Verify password hash matches
+    // 3. Verify password
     const isMatch = await user.comparePassword(password);
+
     if (!isMatch) {
-      return res.status(401).json({ message: "Invalid credentials" });
+      return res.status(401).json({
+        status: false,
+        message: "Invalid credentials",
+      });
     }
 
-    // 4. Generate token metrics
+    // 4. Generate tokens
     const accessToken = generateAccessToken(user._id);
     const refreshToken = generateRefreshToken(user._id);
 
-    // 5. Send Refresh Token inside a secure HTTP-Only cookie
+    // 5. Set refresh token cookie
     res.cookie("refreshToken", refreshToken, {
-      httpOnly: true, // Shields token from Cross-Site Scripting (XSS)
-      secure: process.env.NODE_ENV === "production", // Uses HTTPS in prod
-      sameSite: "strict", // Shields from CSRF attacks
-      maxAge: 7 * 24 * 60 * 60 * 1000, // Matches token life (7 days)
+      httpOnly: true,
+      secure: process.env.NODE_ENV === "production",
+      sameSite: "strict",
+      maxAge: 7 * 24 * 60 * 60 * 1000,
     });
 
-    // 6. Return standard user info and memory access token
+    // 6. Successful response
     return res.status(200).json({
+      status: true,
       message: "Logged in successfully",
       user: {
         id: user._id,
         userName: user.userName,
       },
-      accessToken, // Store in application state/memory client-side
+      accessToken,
     });
+
   } catch (error) {
     console.error("Login Endpoint Error:", error);
-    return res.status(500).json({ message: "Internal Server Error" });
+
+    return res.status(500).json({
+      status: false,
+      message: "Internal Server Error",
+    });
   }
 };
-
 const registerUser = async (req, res) => {
   try {
     const { userName, password } = req.body;
